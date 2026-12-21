@@ -4,12 +4,21 @@ OpenIDEA 0.1.62 插件，面向通用 C#/.NET 项目，不依赖任何被开发�
 
 ## 安装与使用
 
-在 **Settings > Plugins > Install Plugin from Disk** 中选择 `dist/openidea.csharp-toolkit-0.1.0.oiplugin`。开发时也可以运行 `openidea-plugin link .`，然后在 Plugins 中加载或刷新链接。浏览项目不需要授予执行 `dotnet` 的权限；需要构建、运行、发布时单独授权，并只在信任的工作区使用。
+在 **Settings > Plugins > Install Plugin from Disk** 中选择 `dist/openidea.csharp-toolkit-0.2.0.oiplugin`。开发时也可以运行 `openidea-plugin link .`，然后在 Plugins 中加载或刷新链接。浏览项目不需要授予执行 `dotnet` 的权限；需要构建、运行、发布时单独授权，并只在信任的工作区使用。
 
 - 从 **Find Action** 运行 **.NET: Open Selection as Solution or Project**，选择 `.sln`、`.slnx`、`.csproj`、`.fsproj` 或 `.vbproj`。文件在当前工作区外时，通过宿主打开它的父目录；在工作区内打开入口文件时，插件也会尝试显示 **.NET Solution**。
 - 在 **.NET Solution** 中展开解决方案文件夹、项目及依赖，双击源码进入原生编辑器。`Ctrl+Alt+R` 刷新，若与现有绑定冲突，可在 Settings > Keymap 中调整。
-- 右键解决方案或项目，可构建、清理、重新构建及还原；项目上还可查看包列表、选择启动项目或进入发布。通过 **.NET: Run Startup Project** 运行保存的项目，输出进入宿主日志标签页。
+- 右键解决方案或项目，可构建、清理、重新构建及还原；项目上还可选择启动项目或进入发布。通过 **.NET: Run Startup Project** 运行保存的项目，输出进入宿主日志标签页。
 - **.NET Publish** 可选择项目、配置、TFM、RID、输出目录、自包含、ReadyToRun、单文件、Trim、Native AOT 和调试符号。可先预览参数，再运行发布。
+
+## NuGet：扫描、预览与批量升级
+
+1. 在 **.NET Solution** 中右键项目或解决方案，选 **.NET: Manage NuGet Packages**。也可在 **NuGet** 工具窗口的 **Options** 指定相对工作区路径。
+2. 选择 **Installed / Outdated / Vulnerable / Deprecated / Search results**，点击 **Scan**。清单使用已有的还原资产；首次使用请先 **Restore**。搜索和过期扫描可指定包源；留空使用 NuGet 配置。默认升级只选择稳定版本，也可限制为同一 major/minor 下的补丁升级。版本兼容性由还原检查，不能代替构建和测试。
+3. 在 **Outdated** 报告中双击包行切换选中状态，选择 **Preview selected** 或 **Preview all upgrades**，核对项目前后版本，再点 **Apply and restore**。仅应用时需要额外授权 `project.write`。
+4. 应用先保存项目文件快照，再执行锁定模式还原。失败、取消或超时会尝试还原项目文件；如果关闭窗口或文件被另行修改，备份会保留。在原工作区通过 **Recover pending update** 重试恢复。恢复不会覆盖其它编辑。取消或恢复后请重新 **Restore** 以刷新生成的资产。
+
+扫描需支持 JSON 包清单的 .NET SDK（7.0.200 起）；搜索需 .NET SDK 8.0.2xx 或更新版本。升级只处理项目中无条件、明确指定 `Version` 属性的直接 `PackageReference`。Source 选项只筛选扫描或搜索结果，不覆盖真正还原所用的 `NuGet.Config`。有锁文件时，工具不会自动改锁；需要走项目约定的更新流程。
 
 ## 构建与验证
 
@@ -19,11 +28,13 @@ OpenIDEA 0.1.62 插件，面向通用 C#/.NET 项目，不依赖任何被开发�
 ./build.ps1 -Test -Pack
 ```
 
-首次运行会在忽略的 `.sdk/` 目录初始化 SDK，并校验版本。脚本运行测试、编译 `wasm32-wasip2`，并用官方 CLI 校验组件和安装包。解析与适配器测试覆盖 `.sln`、`.slnx`、项目引用、源码树展开、启动项目及发布参数。要在桌面验收，请安装或链接插件，打开含至少两个项目的 `.slnx`，展开源码并打开 `.cs` 文件，再运行 Build、启动项目和 Publish。
+首次运行会在忽略的 `.sdk/` 目录初始化 SDK，并校验版本。脚本运行测试、编译 `wasm32-wasip2`，并用官方 CLI 校验组件和安装包。解析与适配器测试覆盖 `.sln`、`.slnx`、项目引用、源码树展开、启动项目、发布参数、NuGet 报告、批量事务和取消回滚。要在桌面验收，请安装或链接插件，打开含至少两个项目的 `.slnx`，展开源码并打开 `.cs` 文件，再运行 Build、启动项目和 Publish。
 
 ## 架构
 
 - `src/solution.rs`：不依赖宿主的路径处理、解决方案和项目 XML 解析。
+- `src/nuget.rs`、`src/nuget_edit.rs`：NuGet JSON 报告、参数构造和保留项目格式的局部版本编辑。
+- `src/nuget_view.rs`、`src/nuget_transaction.rs`：原生工具窗口、宿主进程和带恢复日志的更新。
 - `src/publish.rs`：不依赖宿主的发布参数构造与校验。
 - `src/lib.rs`、`src/source_tree.rs`：OpenIDEA 视图、菜单命令、存储、文件和进程接口。
 - `plugin.toml`：插件清单、权限、菜单与快捷键。
@@ -31,6 +42,6 @@ OpenIDEA 0.1.62 插件，面向通用 C#/.NET 项目，不依赖任何被开发�
 ## 尚未与 Rider 对齐
 
 - 原生 File > Open 和系统文件关联由宿主控制；插件不替换宿主关联。Solution 的源码树按工作区目录展示，不是完整 MSBuild 评估结果，尚未解析所有配置映射、条件项、导入属性或链接文件。
-- NuGet 目前只查看包列表，未实现包源搜索、批量升级、预览及回滚。
+- NuGet 暂不支持安装、卸载、手选版本和降级；也不会自动改动中央包管理、条件项、版本区间、`packages.config` 或非纯 UTF-8 的项目文件。
 - 发布表单尚无 `.pubxml` 配置管理、清理输出、执行前后任务或批量 RID。
 - 启动项目仅接入 `dotnet run`；调试器接入、构建批处理、独立 Problems 诊断和 VS / VS Code 习惯迁移仍待实现。

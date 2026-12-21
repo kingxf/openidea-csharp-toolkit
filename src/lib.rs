@@ -1,3 +1,7 @@
+mod nuget;
+mod nuget_edit;
+mod nuget_transaction;
+mod nuget_view;
 pub mod publish;
 pub mod solution;
 mod source_tree;
@@ -18,6 +22,7 @@ pub struct Toolkit {
     publish_project: String,
     publish_feedback: String,
     publish_owner: String,
+    nuget: nuget_view::Manager,
 }
 
 const VIEW: &str = "solution";
@@ -97,10 +102,14 @@ impl Toolkit {
 
 impl Plugin for Toolkit {
     fn activate(&mut self, _: &Context) -> Result<(), Error> {
+        host::subscribe(openidea_plugin::EventKind::ProjectClosed)?;
         host::subscribe_paths("file-opened", &ENTRY_GLOBS)
     }
 
     fn handle_events(&mut self, events: &[Event], ctx: &Invocation) {
+        for event in events {
+            self.nuget.handle_event(event, ctx);
+        }
         let Some(path) = events.iter().rev().find_map(|event| match event {
             Event::FileOpened(path) if entry_path(path) => Some(path.as_str()),
             _ => None,
@@ -153,6 +162,13 @@ impl Plugin for Toolkit {
             return Err("Open a project before using .NET tools".into());
         };
         let root = solution::resolve("", &project.root()?);
+        if id == "solution.nuget" {
+            let target = selected.or_else(|| self.entries.get(&root).cloned());
+            self.nuget.open(&root, target.as_deref());
+            host::reveal_view(nuget_view::VIEW)?;
+            host::refresh_view(nuget_view::VIEW);
+            return Ok(None);
+        }
         if matches!(id, "project.set-startup" | "project.run-startup") {
             let mut startups: BTreeMap<String, String> = match host::storage::get(STARTUP_PROJECTS)?
             {
@@ -209,7 +225,6 @@ impl Plugin for Toolkit {
             "solution.clean" => ("clean", vec![]),
             "solution.rebuild" => ("build", vec!["--no-incremental".to_owned()]),
             "solution.restore" => ("restore", vec![]),
-            "solution.nuget" => ("list", vec!["package".to_owned()]),
             _ => return Err(Error::NotFound(format!("command {id}"))),
         };
         let args = std::iter::once(verb.to_owned())
@@ -236,6 +251,9 @@ impl Views for Toolkit {
         _viewport: Option<Viewport>,
         ctx: &Invocation,
     ) -> Result<View, Error> {
+        if view == nuget_view::VIEW {
+            return self.nuget.render(ctx);
+        }
         if view == PUBLISH_VIEW {
             return self.render_publish(ctx);
         }
@@ -353,6 +371,9 @@ impl Views for Toolkit {
     }
 
     fn handle(&mut self, view: &str, event: ViewEvent, ctx: &Invocation) -> Result<(), Error> {
+        if view == nuget_view::VIEW {
+            return self.nuget.handle(event, ctx);
+        }
         if view == PUBLISH_VIEW {
             return self.handle_publish(event, ctx);
         }

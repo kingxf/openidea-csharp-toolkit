@@ -1,17 +1,17 @@
 id = "openidea.csharp-toolkit"
 name = "OpenIDEA C# Toolkit"
-version = "0.1.0"
+version = "0.2.0"
 description = "Rider-style solution navigation and everyday .NET project commands for OpenIDEA."
 authors = ["OpenIDEA C# Toolkit"]
 license = "MIT"
 categories = ["tools"]
 engines.openidea = "^1.25"
 wasm = "dist/plugin.wasm"
-activation = ["on-view:solution", "on-file:**/*.sln", "on-file:**/*.slnx", "on-file:**/*.csproj", "on-file:**/*.fsproj", "on-file:**/*.vbproj"]
+activation = ["on-view:solution", "on-view:nuget", "on-file:**/*.sln", "on-file:**/*.slnx", "on-file:**/*.csproj", "on-file:**/*.fsproj", "on-file:**/*.vbproj"]
 
 [capabilities]
 required = ["project.read", "events", "storage"]
-optional = ["process:dotnet"]
+optional = ["process:dotnet", "project.write"]
 
 [[contributes.views]]
 id = "solution"
@@ -49,7 +49,7 @@ title = ".NET: Restore NuGet Packages"
 category = ".NET Build"
 [[contributes.commands]]
 id = "solution.nuget"
-title = ".NET: List Project Packages"
+title = ".NET: Manage NuGet Packages"
 category = "NuGet"
 [[contributes.commands]]
 id = "solution.publish"
@@ -92,7 +92,7 @@ when = "viewItemKind == project || viewItemKind == solution"
 menu = "viewItem.context"
 view = "solution"
 command = "solution.nuget"
-when = "viewItemKind == project"
+when = "viewItemKind == project || viewItemKind == solution"
 [[contributes.menus]]
 menu = "viewItem.context"
 view = "solution"
@@ -123,3 +123,8 @@ menu = "viewItem.context"
 view = "solution"
 command = "project.set-startup"
 when = "viewItemKind == project"
+
+[[contributes.views]]
+id = "nuget"
+title = "NuGet"
+group = "project"
