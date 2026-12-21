@@ -1,0 +1,125 @@
+id = "openidea.csharp-toolkit"
+name = "OpenIDEA C# Toolkit"
+version = "0.1.0"
+description = "Rider-style solution navigation and everyday .NET project commands for OpenIDEA."
+authors = ["OpenIDEA C# Toolkit"]
+license = "MIT"
+categories = ["tools"]
+engines.openidea = "^1.25"
+wasm = "dist/plugin.wasm"
+activation = ["on-view:solution", "on-file:**/*.sln", "on-file:**/*.slnx", "on-file:**/*.csproj", "on-file:**/*.fsproj", "on-file:**/*.vbproj"]
+
+[capabilities]
+required = ["project.read", "events", "storage"]
+optional = ["process:dotnet"]
+
+[[contributes.views]]
+id = "solution"
+title = ".NET Solution"
+group = "project"
+
+[[contributes.views]]
+id = "publish"
+title = ".NET Publish"
+group = "project"
+
+[[contributes.commands]]
+id = "solution.refresh"
+title = ".NET: Refresh Solution"
+category = ".NET Solution"
+[[contributes.commands]]
+id = "solution.open"
+title = ".NET: Open Selection as Solution or Project"
+category = ".NET Solution"
+[[contributes.commands]]
+id = "solution.build"
+title = ".NET: Build Solution or Project"
+category = ".NET Build"
+[[contributes.commands]]
+id = "solution.clean"
+title = ".NET: Clean Solution or Project"
+category = ".NET Build"
+[[contributes.commands]]
+id = "solution.rebuild"
+title = ".NET: Rebuild Solution or Project"
+category = ".NET Build"
+[[contributes.commands]]
+id = "solution.restore"
+title = ".NET: Restore NuGet Packages"
+category = ".NET Build"
+[[contributes.commands]]
+id = "solution.nuget"
+title = ".NET: List Project Packages"
+category = "NuGet"
+[[contributes.commands]]
+id = "solution.publish"
+title = ".NET: Publish Project"
+category = ".NET Publish"
+[[contributes.commands]]
+id = "project.open-folder"
+title = ".NET: Show Project Folder"
+category = ".NET Project"
+
+[[contributes.menus]]
+menu = "tools"
+command = "solution.open"
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "solution"
+command = "solution.open"
+when = "viewItemKind == project || viewItemKind == solution"
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "solution"
+command = "solution.build"
+when = "viewItemKind == project || viewItemKind == solution"
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "solution"
+command = "solution.clean"
+when = "viewItemKind == project || viewItemKind == solution"
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "solution"
+command = "solution.rebuild"
+when = "viewItemKind == project || viewItemKind == solution"
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "solution"
+command = "solution.restore"
+when = "viewItemKind == project || viewItemKind == solution"
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "solution"
+command = "solution.nuget"
+when = "viewItemKind == project"
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "solution"
+command = "solution.publish"
+when = "viewItemKind == project"
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "solution"
+command = "project.open-folder"
+when = "viewItemKind == project"
+
+[[contributes.keymaps]]
+command = "solution.refresh"
+key = "Ctrl+Alt+R"
+
+[[contributes.commands]]
+id = "project.set-startup"
+title = ".NET: Set as Startup Project"
+category = ".NET Project"
+
+[[contributes.commands]]
+id = "project.run-startup"
+title = ".NET: Run Startup Project"
+category = ".NET Project"
+
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "solution"
+command = "project.set-startup"
+when = "viewItemKind == project"
