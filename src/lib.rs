@@ -1,9 +1,13 @@
+mod environment;
 mod navigation;
 mod nuget;
 mod nuget_edit;
 mod nuget_transaction;
 mod nuget_view;
 pub mod publish;
+mod publish_profile;
+mod publish_runner;
+mod publish_view;
 pub mod solution;
 mod source_tree;
 
@@ -19,15 +23,13 @@ use std::collections::{BTreeMap, BTreeSet};
 pub struct Toolkit {
     expanded: BTreeSet<String>,
     entries: BTreeMap<String, String>,
-    publish: publish::Options,
-    publish_project: String,
-    publish_feedback: String,
-    publish_owner: String,
+    publish: publish_view::Manager,
+    environment: environment::Manager,
     nuget: nuget_view::Manager,
 }
 
 const VIEW: &str = "solution";
-const PUBLISH_VIEW: &str = "publish";
+const PUBLISH_VIEW: &str = publish_view::VIEW;
 const STARTUP_PROJECTS: &str = "startup-projects";
 const ENTRY_GLOBS: [&str; 5] = [
     "**/*.sln",
@@ -110,6 +112,7 @@ impl Plugin for Toolkit {
     fn handle_events(&mut self, events: &[Event], ctx: &Invocation) {
         for event in events {
             self.nuget.handle_event(event, ctx);
+            self.publish.handle_event(event, ctx);
         }
         let Some(path) = events.iter().rev().find_map(|event| match event {
             Event::FileOpened(path) if entry_path(path) => Some(path.as_str()),
@@ -137,6 +140,11 @@ impl Plugin for Toolkit {
         ctx: &Invocation,
         arg: Option<&str>,
     ) -> Result<Option<String>, Error> {
+        if id == "environment.habits" {
+            host::reveal_view(environment::VIEW)?;
+            host::refresh_view(environment::VIEW);
+            return Ok(None);
+        }
         if id.starts_with("navigate.") {
             return navigation::run(id, ctx);
         }
@@ -153,11 +161,12 @@ impl Plugin for Toolkit {
             let project = ctx
                 .project()
                 .ok_or("Open a .NET workspace before publishing.")?;
-            self.select_publish_workspace(&solution::resolve("", &project.root()?));
-            if let Some(path) = selected.filter(|path| solution::is_project(path)) {
-                self.publish_project = path;
-                self.publish_feedback.clear();
-            }
+            self.publish.open(
+                &solution::resolve("", &project.root()?),
+                selected
+                    .as_deref()
+                    .filter(|path| solution::is_project(path)),
+            );
             host::reveal_view(PUBLISH_VIEW)?;
             host::refresh_view(PUBLISH_VIEW);
             return Ok(None);
@@ -255,11 +264,18 @@ impl Views for Toolkit {
         _viewport: Option<Viewport>,
         ctx: &Invocation,
     ) -> Result<View, Error> {
+        if view == environment::VIEW {
+            return self.environment.render();
+        }
         if view == nuget_view::VIEW {
             return self.nuget.render(ctx);
         }
         if view == PUBLISH_VIEW {
-            return self.render_publish(ctx);
+            let preferred = ctx
+                .project()
+                .and_then(|project| project.root().ok())
+                .and_then(|root| self.entries.get(&solution::resolve("", &root)));
+            return self.publish.render(ctx, preferred.map(String::as_str));
         }
         if view != VIEW {
             return Err(Error::NotFound(format!("view {view}")));
@@ -375,11 +391,16 @@ impl Views for Toolkit {
     }
 
     fn handle(&mut self, view: &str, event: ViewEvent, ctx: &Invocation) -> Result<(), Error> {
+        if view == environment::VIEW {
+            self.environment.handle(event)?;
+            host::refresh_view(view);
+            return Ok(());
+        }
         if view == nuget_view::VIEW {
             return self.nuget.handle(event, ctx);
         }
         if view == PUBLISH_VIEW {
-            return self.handle_publish(event, ctx);
+            return self.publish.handle(event, ctx);
         }
         if view != "solution" {
             return Ok(());
@@ -410,203 +431,6 @@ impl Views for Toolkit {
             }
             _ => {}
         }
-        Ok(())
-    }
-}
-
-impl Toolkit {
-    fn select_publish_workspace(&mut self, root: &str) {
-        if self.publish_owner != root {
-            self.publish = publish::Options::default();
-            self.publish_project.clear();
-            self.publish_feedback.clear();
-            self.publish_owner = root.to_owned();
-        }
-    }
-
-    fn render_publish(&mut self, ctx: &Invocation) -> Result<View, Error> {
-        let Some(project) = ctx.project() else {
-            return Ok(View::message("Open a .NET project before publishing."));
-        };
-        let root = solution::resolve("", &project.root()?);
-        self.select_publish_workspace(&root);
-        let mut project_files = BTreeSet::new();
-        for glob in ["**/*.csproj", "**/*.fsproj", "**/*.vbproj"] {
-            project_files.extend(
-                project
-                    .find_files(glob, 1000)?
-                    .into_iter()
-                    .map(|path| solution::resolve(&root, &path)),
-            );
-        }
-        if self.publish_project.is_empty() {
-            self.publish_project = self
-                .entries
-                .get(&root)
-                .filter(|path| solution::is_project(path))
-                .cloned()
-                .or_else(|| project_files.first().cloned())
-                .unwrap_or_default();
-        }
-        let details = project
-            .read_file(&self.publish_project)
-            .ok()
-            .and_then(|xml| solution::project_details(&self.publish_project, &xml).ok())
-            .unwrap_or_default();
-        let mut frameworks = vec![String::new()];
-        frameworks.extend(details.frameworks);
-        if !frameworks.contains(&self.publish.framework) {
-            self.publish.framework.clear();
-        }
-        let mut fields = vec![
-            Field::new(
-                "project",
-                "Project",
-                FieldValue::Text(self.publish_project.clone()),
-            ),
-            Field::new(
-                "configuration",
-                "Configuration",
-                FieldValue::Text(self.publish.configuration.clone()),
-            ),
-            Field::new(
-                "framework",
-                "Target framework",
-                FieldValue::Choice(frameworks, self.publish.framework.clone()),
-            ),
-            Field::new(
-                "runtime",
-                "Runtime identifier (RID)",
-                FieldValue::Text(self.publish.runtime.clone()),
-            ),
-            Field::new(
-                "output",
-                "Output folder",
-                FieldValue::Text(self.publish.output.clone()),
-            ),
-            Field::new(
-                "self-contained",
-                "Self-contained deployment",
-                FieldValue::Checkbox(self.publish.self_contained),
-            ),
-            Field::new(
-                "ready-to-run",
-                "ReadyToRun",
-                FieldValue::Checkbox(self.publish.ready_to_run),
-            ),
-            Field::new(
-                "single-file",
-                "Single file",
-                FieldValue::Checkbox(self.publish.single_file),
-            ),
-            Field::new(
-                "trim",
-                "Trim unused assemblies",
-                FieldValue::Checkbox(self.publish.trim),
-            ),
-            choices(
-                "trim-mode",
-                "Trim mode",
-                &["", "partial", "full"],
-                &self.publish.trim_mode,
-            ),
-            Field::new("aot", "Native AOT", FieldValue::Checkbox(self.publish.aot)),
-            choices(
-                "debug-type",
-                "Debug symbols",
-                &["", "none", "portable", "embedded", "full", "pdbonly"],
-                &self.publish.debug_type,
-            ),
-        ];
-        if !self.publish_feedback.is_empty() {
-            fields.push(Field::new(
-                "feedback",
-                "Preview",
-                FieldValue::readonly_text(&self.publish_feedback, true),
-            ));
-        }
-        let mut view = View::new(Body::Form(fields))
-            .button(Button::new("browse", "Choose project").icon("folder"))
-            .button(Button::new("preview", "Preview command"))
-            .button(Button::new("run", "Publish").icon("run"));
-        view = view.status("dotnet publish");
-        Ok(view)
-    }
-
-    fn handle_publish(&mut self, event: ViewEvent, ctx: &Invocation) -> Result<(), Error> {
-        let project = ctx
-            .project()
-            .ok_or("Open a .NET workspace before publishing.")?;
-        let root = solution::resolve("", &project.root()?);
-        if self.publish_owner != root {
-            self.select_publish_workspace(&root);
-            host::refresh_view(PUBLISH_VIEW);
-            return Err("The workspace changed. Review the publish configuration again.".into());
-        }
-        if matches!(event, ViewEvent::Field(_, _)) {
-            self.publish_feedback.clear();
-        }
-        match event {
-            ViewEvent::Field(key, value) => match key.as_str() {
-                "project" => self.publish_project = value,
-                "configuration" => self.publish.configuration = value,
-                "framework" => self.publish.framework = value,
-                "runtime" => self.publish.runtime = value,
-                "output" => self.publish.output = value,
-                "self-contained" => self.publish.self_contained = value == "true",
-                "ready-to-run" => self.publish.ready_to_run = value == "true",
-                "single-file" => self.publish.single_file = value == "true",
-                "trim" => self.publish.trim = value == "true",
-                "trim-mode" => self.publish.trim_mode = value,
-                "aot" => self.publish.aot = value == "true",
-                "debug-type" => self.publish.debug_type = value,
-                _ => return Ok(()),
-            },
-            ViewEvent::Button(id) if id == "browse" => {
-                let dialog = FileDialog {
-                    filters: vec![FileFilter {
-                        name: ".NET project".into(),
-                        extensions: vec!["csproj".into(), "fsproj".into(), "vbproj".into()],
-                    }],
-                    ..Default::default()
-                };
-                if let Some(path) = host::pick_file("Choose project to publish", &dialog)? {
-                    self.publish_project = path;
-                }
-            }
-            ViewEvent::Button(id) if id == "preview" => {
-                self.publish_feedback = self
-                    .publish
-                    .arguments(&self.publish_project)
-                    .map(|args| format!("dotnet {args:?}"))
-                    .unwrap_or_else(|error| error);
-            }
-            ViewEvent::Button(id) if id == "run" => {
-                if !solution::is_project(&self.publish_project) {
-                    return Err("Choose a .NET project to publish.".into());
-                }
-                let target = solution::resolve(&root, &self.publish_project);
-                project.read_file(&target).map_err(|_| {
-                    Error::Invalid(
-                        "The selected project is outside the current workspace or no longer exists"
-                            .into(),
-                    )
-                })?;
-                let args = self.publish.arguments(&target).map_err(Error::from)?;
-                let borrowed = args.iter().map(String::as_str).collect::<Vec<_>>();
-                host::open_log_tab(
-                    "csharp-publish",
-                    &format!(".NET · publish · {}", solution::name(&self.publish_project)),
-                    &ProcessLog::new("dotnet", &borrowed),
-                )?;
-                self.publish_feedback = format!(
-                    "Started publish for {}",
-                    solution::name(&self.publish_project)
-                );
-            }
-            _ => return Ok(()),
-        }
-        host::refresh_view(PUBLISH_VIEW);
         Ok(())
     }
 }

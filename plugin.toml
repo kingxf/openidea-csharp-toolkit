@@ -1,17 +1,17 @@
 id = "openidea.csharp-toolkit"
 name = "OpenIDEA C# Toolkit"
-version = "0.3.0"
+version = "0.4.0"
 description = "Rider-style solution navigation and everyday .NET project commands for OpenIDEA."
 authors = ["OpenIDEA C# Toolkit"]
 license = "MIT"
 categories = ["tools"]
 engines.openidea = "^1.25"
 wasm = "dist/plugin.wasm"
-activation = ["on-view:solution", "on-view:nuget", "on-file:**/*.sln", "on-file:**/*.slnx", "on-file:**/*.csproj", "on-file:**/*.fsproj", "on-file:**/*.vbproj"]
+activation = ["on-view:solution", "on-view:nuget", "on-view:environment", "on-file:**/*.sln", "on-file:**/*.slnx", "on-file:**/*.csproj", "on-file:**/*.fsproj", "on-file:**/*.vbproj"]
 
 [capabilities]
 required = ["project.read", "events", "storage"]
-optional = ["process:dotnet", "project.write", "code.semantics", "editor.read"]
+optional = ["process:dotnet", "process:code", "process:vswhere.exe", "project.write", "code.semantics", "editor.read"]
 
 [[contributes.views]]
 id = "solution"
@@ -156,3 +156,16 @@ key = "Ctrl+F12"
 [[contributes.keymaps]]
 command = "navigate.usages"
 key = "Alt+F7"
+
+[[contributes.commands]]
+id = "environment.habits"
+title = ".NET: VS / VS Code Shortcut Guide"
+category = ".NET Environment"
+
+[[contributes.menus]]
+menu = "tools"
+command = "environment.habits"
+[[contributes.views]]
+id = "environment"
+title = ".NET Developer Habits"
+group = "project"
