@@ -1,6 +1,6 @@
 id = "openidea.csharp-toolkit"
 name = "OpenIDEA C# Toolkit"
-version = "0.2.0"
+version = "0.3.0"
 description = "Rider-style solution navigation and everyday .NET project commands for OpenIDEA."
 authors = ["OpenIDEA C# Toolkit"]
 license = "MIT"
@@ -11,7 +11,7 @@ activation = ["on-view:solution", "on-view:nuget", "on-file:**/*.sln", "on-file:
 
 [capabilities]
 required = ["project.read", "events", "storage"]
-optional = ["process:dotnet", "project.write"]
+optional = ["process:dotnet", "project.write", "code.semantics", "editor.read"]
 
 [[contributes.views]]
 id = "solution"
@@ -128,3 +128,31 @@ when = "viewItemKind == project"
 id = "nuget"
 title = "NuGet"
 group = "project"
+
+[[contributes.commands]]
+id = "navigate.symbol"
+title = ".NET: Go to Symbol"
+category = ".NET Navigation"
+[[contributes.commands]]
+id = "navigate.structure"
+title = ".NET: File Structure"
+category = ".NET Navigation"
+[[contributes.commands]]
+id = "navigate.definition"
+title = ".NET: Go to Definition"
+category = ".NET Navigation"
+[[contributes.commands]]
+id = "navigate.implementation"
+title = ".NET: Go to Implementation"
+category = ".NET Navigation"
+[[contributes.commands]]
+id = "navigate.usages"
+title = ".NET: Find Usages"
+category = ".NET Navigation"
+
+[[contributes.keymaps]]
+command = "navigate.structure"
+key = "Ctrl+F12"
+[[contributes.keymaps]]
+command = "navigate.usages"
+key = "Alt+F7"

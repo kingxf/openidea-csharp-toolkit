@@ -1,3 +1,4 @@
+mod navigation;
 mod nuget;
 mod nuget_edit;
 mod nuget_transaction;
@@ -136,6 +137,9 @@ impl Plugin for Toolkit {
         ctx: &Invocation,
         arg: Option<&str>,
     ) -> Result<Option<String>, Error> {
+        if id.starts_with("navigate.") {
+            return navigation::run(id, ctx);
+        }
         let selected = arg.and_then(node_path).map(str::to_owned).or_else(|| {
             ctx.selected_paths()
                 .into_iter()
